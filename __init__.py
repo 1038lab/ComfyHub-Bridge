@@ -10,7 +10,7 @@ NODE_CLASS_MAPPINGS = {}
 NODE_DISPLAY_NAME_MAPPINGS = {}
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
 
-BRIDGE_VERSION = "1.2.0"
+BRIDGE_VERSION = "1.2.1"
 MODEL_FOLDERS = [
     "checkpoints",
     "diffusion_models",
@@ -156,23 +156,31 @@ def _get_loaded_models():
 
 
 def _do_deep_cleanup():
+    # Schedule model unload on ComfyUI's own prompt_worker thread to avoid
+    # cross-thread CUDA / comfy_kitchen quantized tensor access violations on Windows.
+    scheduled_via_queue = False
     try:
-        import comfy.model_management as mm
+        from server import PromptServer
 
-        mm.unload_all_models()
-        if hasattr(mm, "soft_empty_cache"):
-            mm.soft_empty_cache()
+        q = getattr(PromptServer.instance, "prompt_queue", None)
+        if q is not None and hasattr(q, "set_flag"):
+            q.set_flag("unload_models", True)
+            q.set_flag("free_memory", True)
+            scheduled_via_queue = True
     except Exception:
         pass
+
+    if not scheduled_via_queue:
+        try:
+            import comfy.model_management as mm
+
+            mm.unload_all_models()
+            if hasattr(mm, "soft_empty_cache"):
+                mm.soft_empty_cache()
+        except Exception:
+            pass
+
     gc.collect()
-    try:
-        import torch
-
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-            torch.cuda.ipc_collect()
-    except Exception:
-        pass
 
 
 def _get_comfyhub_workflows_dir() -> str:
