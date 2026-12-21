@@ -1,10 +1,32 @@
 # ComfyHub-Bridge
 
-Lightweight ComfyUI frontend extension for **ComfyHub** that enables one-click **"Edit in ComfyUI"** — automatically loading the selected workflow directly onto the ComfyUI canvas when opened from ComfyHub.
+Lightweight companion extension for **ComfyHub** (zero extra Python dependencies, no extra clutter in your node menu).
+
+Install it on any ComfyUI machine (local PC or remote LAN/cloud worker such as Shuttle) to unlock direct canvas editing, one-click publishing back to ComfyHub, deep VRAM cleanup, and fast model inspection.
+
+## Features
+
+1. **One-Click Canvas Loader (`?comfyhub_wf=<slug>`)**
+   - Clicking **"Edit in ComfyUI"** in ComfyHub opens the target machine's WebUI and automatically loads the selected workflow directly onto the canvas.
+   - Automatically clears URL query parameters after loading so refreshing the browser won't overwrite unsaved edits.
+
+2. **"Save to ComfyHub" Toolbar Button (`POST /comfyhub/save-workflow`)**
+   - Adds a **Save to ComfyHub** button inside ComfyUI WebUI.
+   - Uses ComfyUI's native `app.graphToPrompt()` to save **both** the exact executable API workflow (`.json`) and the editable canvas graph (`.ui.json`) into `ComfyUI/user/default/workflows/ComfyHub/` (or saves Subgraph UI workflows directly).
+
+3. **Deep VRAM & Cache Cleanup (`POST /comfyhub/free-all`)**
+   - Unloads all loaded models (`model_management.unload_all_models()`), empties ComfyUI soft cache, runs Python `gc.collect()`, and calls `torch.cuda.empty_cache()` + `ipc_collect()` to prevent OOM when switching between heavy workflows in ComfyHub's queue.
+   - ComfyHub automatically uses `/comfyhub/free-all` when available and falls back to native `/free` on machines without the bridge.
+
+4. **Fast Model Inventory (`GET /comfyhub/models`)**
+   - Reads `folder_paths` directly to return installed `checkpoints`, `diffusion_models`, `unet`, `loras`, `vae`, `clip`, `text_encoders`, `controlnet`, and `upscale_models` without pulling the full `/object_info` payload.
+
+5. **Health & GPU Telemetry (`GET /comfyhub/health`)**
+   - Returns bridge version, GPU name, real-time VRAM (`vramTotal`, `vramFree`, `vramUsed`), and supported capabilities.
 
 ## Install
 
-Run inside your target ComfyUI machine's `custom_nodes` directory (e.g., Local PC or remote worker like Shuttle):
+Run inside your target ComfyUI machine's `custom_nodes` directory:
 
 ```bash
 cd ComfyUI/custom_nodes
@@ -13,7 +35,24 @@ git clone https://github.com/1038lab/ComfyHub-Bridge.git
 
 Then restart ComfyUI.
 
-## How It Works
-- ComfyHub syncs the selected workflow to `ComfyUI/user/default/workflows/ComfyHub/` and opens `http://<worker>:8188/?comfyhub_wf=<slug>&comfyhub_file=<filename>`.
-- `web/comfyhub_loader.js` fetches that workflow from `/userdata/` and calls `app.loadGraphData(...)` to open it on the canvas immediately, then cleans the URL query parameters so page refreshes won't overwrite your edits.
-- Zero Python dependencies; no custom nodes added to your node menu.
+## Update
+
+```bash
+cd ComfyUI/custom_nodes/ComfyHub-Bridge
+git pull
+```
+
+Then restart ComfyUI.
+
+## API Endpoints
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `GET` | `/comfyhub/health` | Bridge version, GPU name, real-time VRAM & capabilities |
+| `POST` | `/comfyhub/free-all` | Unload all models + deep CUDA/Python memory cleanup |
+| `GET` | `/comfyhub/models` | Fast installed model inventory via `folder_paths` |
+| `POST` | `/comfyhub/save-workflow` | Save exact API + editable UI workflow into `workflows/ComfyHub/` |
+
+## License
+
+GPL-3.0
